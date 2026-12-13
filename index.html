@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Classroom Seating & Picker</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2230;
+    --border: #2a3140;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #3b82f6;
+    --accent-2: #8b5cf6;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.4;
+    min-height: 100vh;
+  }
+  header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    background: rgba(13,17,23,.9);
+    backdrop-filter: blur(8px);
+    z-index: 20;
+  }
+  h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  h1 span { color: var(--accent); }
+  .tabs { display: flex; gap: 6px; }
+  .tab {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .tab.active { color: #fff; background: var(--accent); border-color: var(--accent); }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .layout { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 820px) {
+    .layout { grid-template-columns: 300px 1fr; align-items: start; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+  }
+  .card h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: .6px;
+    color: var(--muted); margin: 0 0 10px; font-weight: 700;
+  }
+
+  textarea, input[type="number"] {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 14px;
+    font-family: inherit;
+    resize: vertical;
+  }
+  textarea { min-height: 150px; }
+
+  .btn {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .05s, background .15s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.ghost { background: transparent; }
+  .btn.danger { color: var(--danger); border-color: #43232a; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row.grow > * { flex: 1; }
+  .spacer { height: 10px; }
+
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .controls label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .controls input[type="number"] { width: 64px; text-align: center; padding: 6px; }
+
+  /* Name pool */
+  .pool { display: flex; flex-wrap: wrap; gap: 8px; min-height: 40px; }
+  .chip {
+    background: linear-gradient(180deg, var(--panel-2), #171d29);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: grab;
+    user-select: none;
+    display: flex; align-items: center; gap: 7px;
+    touch-action: none;
+  }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); }
+  .chip.selected { outline: 2px solid var(--accent); border-color: var(--accent); }
+  .chip.dragging { opacity: .4; }
+  .pool-empty { color: var(--muted); font-size: 13px; font-style: italic; }
+
+  /* Seat grid */
+  .grid-wrap { overflow-x: auto; }
+  .grid {
+    display: grid;
+    gap: 10px;
+    padding: 4px;
+    min-width: min-content;
+  }
+  .seat {
+    aspect-ratio: 1 / .78;
+    min-width: 92px;
+    background: var(--panel-2);
+    border: 1.5px dashed var(--border);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    position: relative;
+    user-select: none;
+    transition: border-color .15s, background .15s, transform .08s;
+  }
+  .seat .num {
+    position: absolute; top: 5px; left: 8px;
+    font-size: 10px; color: var(--muted); font-weight: 700;
+  }
+  .seat.filled {
+    border-style: solid;
+    border-color: var(--accent);
+    background: linear-gradient(180deg, #1b2740, #151b28);
+    color: #fff;
+  }
+  .seat.dragover { border-color: var(--ok); background: #14241a; transform: scale(1.03); }
+  .seat.target { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seat .remove {
+    position: absolute; top: 3px; right: 5px;
+    color: var(--muted); font-size: 15px; line-height: 1;
+    opacity: 0; transition: opacity .15s;
+  }
+  .seat.filled:hover .remove { opacity: 1; }
+
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .float-chip {
+    position: fixed; z-index: 1000; pointer-events: none;
+    background: var(--accent); color: #fff; border: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,.5);
+    transform: translate(-50%, -50%);
+  }
+
+  /* Wheel */
+  .wheel-view { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .wheel-stage { position: relative; width: min(86vw, 420px); height: min(86vw, 420px); }
+  .pointer {
+    position: absolute; top: -4px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 16px solid transparent;
+    border-right: 16px solid transparent;
+    border-top: 26px solid var(--warn);
+    z-index: 5;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.5));
+  }
+  canvas { width: 100%; height: 100%; display: block; border-radius: 50%;
+    box-shadow: 0 0 0 6px var(--panel), 0 0 0 8px var(--border), 0 12px 40px rgba(0,0,0,.5); }
+  .winner {
+    font-size: 26px; font-weight: 800; min-height: 34px; text-align: center;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .wheel-empty { color: var(--muted); text-align: center; padding: 30px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 520px; }
+  .pill {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+  }
+  .pill.out { opacity: .4; text-decoration: line-through; }
+
+  /* Groups */
+  .groups-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .groups-bar label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .groups-bar input[type="number"] { width: 64px; text-align: center; padding: 6px;
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text); border-radius: 10px; }
+  .teams {
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+  .team {
+    border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    background: var(--panel);
+  }
+  .team-head {
+    padding: 9px 13px; font-weight: 700; font-size: 14px; color: #fff;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .team-head .count { font-size: 11px; font-weight: 600; opacity: .85; }
+  .team-body { padding: 10px 13px; display: flex; flex-direction: column; gap: 6px; }
+  .team-member {
+    font-size: 14px; font-weight: 600; padding: 5px 8px;
+    background: var(--panel-2); border-radius: 8px;
+  }
+  .groups-empty { color: var(--muted); text-align: center; padding: 30px; font-style: italic; }
+
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 16px; border-radius: 10px; font-size: 13px; opacity: 0;
+    transition: opacity .2s, transform .2s; z-index: 2000; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Class<span>Room</span></h1>
+  <div class="tabs">
+    <button class="tab active" data-view="seating">Seating</button>
+    <button class="tab" data-view="wheel">Picker</button>
+    <button class="tab" data-view="groups">Groups</button>
+  </div>
+</header>
+
+<main>
+  <!-- SEATING VIEW -->
+  <section class="view active" id="view-seating">
+    <div class="layout">
+      <div class="card">
+        <h2>Students</h2>
+        <textarea id="names" placeholder="One name per line&#10;Ava&#10;Liam&#10;Noah&#10;Mia"></textarea>
+        <div class="spacer"></div>
+        <div class="row grow">
+          <button class="btn primary" id="applyNames">Update list</button>
+          <button class="btn ghost" id="shuffleSeats">Shuffle seats</button>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn danger ghost" id="clearSeats" style="width:100%">Clear all seats</button>
+        <div class="hint">Drag a name onto a seat, or tap a name then tap a seat.</div>
+      </div>
+
+      <div class="card">
+        <h2>Unseated</h2>
+        <div class="pool" id="pool"></div>
+        <div class="spacer"></div>
+        <div class="controls">
+          <label>Columns <input type="number" id="cols" min="1" max="12" value="5"></label>
+          <label>Rows <input type="number" id="rows" min="1" max="12" value="4"></label>
+          <span style="flex:1"></span>
+          <span class="pill" id="seatStat"></span>
+        </div>
+        <div class="grid-wrap">
+          <div class="grid" id="grid"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHEEL VIEW -->
+  <section class="view" id="view-wheel">
+    <div class="wheel-view">
+      <div class="winner" id="winner"></div>
+      <div class="wheel-stage" id="stage">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="800" height="800"></canvas>
+      </div>
+      <div class="row grow" style="width:min(86vw,420px)">
+        <button class="btn primary" id="spin">Spin</button>
+        <button class="btn ghost" id="resetPicked">Reset picked</button>
+      </div>
+      <label style="font-size:12px;color:var(--muted);display:flex;gap:7px;align-items:center;">
+        <input type="checkbox" id="removeAfter" checked> Remove winner after spin (no repeats)
+      </label>
+      <div class="pills" id="pills"></div>
+      <div class="wheel-empty" id="wheelEmpty" hidden>Add some students on the Seating tab first.</div>
+    </div>
+  </section>
+
+  <!-- GROUPS VIEW -->
+  <section class="view" id="view-groups">
+    <div class="groups-bar">
+      <label>Team size <input type="number" id="groupSize" min="2" max="12" value="4"></label>
+      <button class="btn primary" id="makeGroups">Make Groups</button>
+      <button class="btn ghost" id="clearGroups">Clear</button>
+      <span style="flex:1"></span>
+      <span class="pill" id="groupsStat"></span>
+    </div>
+    <div class="teams" id="teams"></div>
+    <div class="groups-empty" id="groupsEmpty" hidden>Add students on the Seating tab, then make groups.</div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  const KEY = "classroom.seating.v1";
+  const $ = s => document.querySelector(s);
+
+  // ---- State ----
+  const defaults = {
+    names: [],          // all student names (strings, unique)
+    seats: {},          // seatIndex -> name
+    cols: 5,
+    rows: 4,
+    picked: [],         // names already picked on wheel
+    removeAfter: true,
+    lastWinner: null,   // last wheel winner (to avoid repeats in a row)
+    groupSize: 4,       // students per team
+    groups: []          // last generated teams: [[name,...], ...]
+  };
+  let state = load();
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return structuredClone(defaults);
+      const p = JSON.parse(raw);
+      return Object.assign(structuredClone(defaults), p);
+    } catch (e) { return structuredClone(defaults); }
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove("show"), 1600);
+  }
+
+  // Remove names that no longer exist from seats/picked
+  function reconcile() {
+    const set = new Set(state.names);
+    for (const k of Object.keys(state.seats)) {
+      if (!set.has(state.seats[k])) delete state.seats[k];
+    }
+    state.picked = state.picked.filter(n => set.has(n));
+    if (state.lastWinner && !set.has(state.lastWinner)) state.lastWinner = null;
+    if (state.groups && state.groups.length) {
+      state.groups = state.groups
+        .map(team => team.filter(n => set.has(n)))
+        .filter(team => team.length);
+    }
+  }
+
+  function seatedNames() { return new Set(Object.values(state.seats)); }
+  function unseated() {
+    const seated = seatedNames();
+    return state.names.filter(n => !seated.has(n));
+  }
+
+  // ---- Tabs ----
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      tab.classList.add("active");
+      $("#view-" + tab.dataset.view).classList.add("active");
+      if (tab.dataset.view === "wheel") { renderWheel(); drawWheel(); }
+      if (tab.dataset.view === "groups") renderGroups();
+    });
+  });
+
+  // ========== SEATING ==========
+  const namesEl = $("#names");
+  const poolEl = $("#pool");
+  const gridEl = $("#grid");
+
+  let selectedName = null; // tap-to-place source
+
+  function parseNames(text) {
+    const seen = new Set();
+    const out = [];
+    text.split(/\n/).forEach(line => {
+      const n = line.trim();
+      if (n && !seen.has(n.toLowerCase())) { seen.add(n.toLowerCase()); out.push(n); }
+    });
+    return out;
+  }
+
+  function applyNames() {
+    state.names = parseNames(namesEl.value);
+    reconcile();
+    save();
+    renderPool(); renderGrid();
+    toast(state.names.length + " student" + (state.names.length === 1 ? "" : "s"));
+  }
+
+  function renderPool() {
+    const list = unseated();
+    poolEl.innerHTML = "";
+    if (!list.length) {
+      const d = document.createElement("div");
+      d.className = "pool-empty";
+      d.textContent = state.names.length ? "Everyone is seated 🎉" : "No students yet.";
+      poolEl.appendChild(d);
+      return;
+    }
+    list.forEach(name => {
+      const chip = document.createElement("div");
+      chip.className = "chip" + (selectedName === name ? " selected" : "");
+      chip.draggable = true;
+      chip.dataset.name = name;
+      chip.innerHTML = '<span class="dot"></span>' + escapeHtml(name);
+      poolEl.appendChild(chip);
+    });
+  }
+
+  function renderGrid() {
+    gridEl.style.gridTemplateColumns = `repeat(${state.cols}, minmax(92px, 1fr))`;
+    gridEl.innerHTML = "";
+    const total = state.cols * state.rows;
+    for (let i = 0; i < total; i++) {
+      const seat = document.createElement("div");
+      const name = state.seats[i];
+      seat.className = "seat" + (name ? " filled" : "") + (selectedName ? " target" : "");
+      seat.dataset.index = i;
+      seat.innerHTML = '<span class="num">' + (i + 1) + '</span>';
+      if (name) {
+        seat.append(name);
+        const x = document.createElement("span");
+        x.className = "remove";
+        x.textContent = "×";
+        x.dataset.remove = i;
+        seat.appendChild(x);
+      } else if (!selectedName) {
+        const e = document.createElement("span");
+        e.style.color = "var(--muted)";
+        e.textContent = "empty";
+        seat.appendChild(e);
+      }
+      gridEl.appendChild(seat);
+    }
+    const t = state.cols * state.rows;
+    $("#seatStat").textContent = seatedNames().size + "/" + t + " seats";
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // place a name into a seat (handles swapping / moving)
+  function placeName(name, seatIndex) {
+    // remove name from any existing seat
+    for (const k of Object.keys(state.seats)) {
+      if (state.seats[k] === name) delete state.seats[k];
+    }
+    // if target occupied, bump occupant back to pool (just overwrite)
+    state.seats[seatIndex] = name;
+    save();
+    renderPool(); renderGrid();
+  }
+
+  function removeFromSeat(index) {
+    delete state.seats[index];
+    save();
+    renderPool(); renderGrid();
+  }
+
+  // ---- Tap to place ----
+  poolEl.addEventListener("click", e => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    const name = chip.dataset.name;
+    selectedName = (selectedName === name) ? null : name;
+    renderPool(); renderGrid();
+  });
+
+  gridEl.addEventListener("click", e => {
+    const rm = e.target.dataset.remove;
+    if (rm !== undefined) { removeFromSeat(rm); return; }
+    const seat = e.target.closest(".seat");
+    if (!seat) return;
+    const idx = seat.dataset.index;
+    if (selectedName) {
+      placeName(selectedName, idx);
+      selectedName = null;
+      renderPool(); renderGrid();
+    } else if (state.seats[idx]) {
+      // tapping a filled seat with nothing selected: pick it up
+      selectedName = state.seats[idx];
+      renderPool(); renderGrid();
+    }
+  });
+
+  // ---- HTML5 drag (desktop) ----
+  poolEl.addEventListener("dragstart", e => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    e.dataTransfer.setData("text/plain", chip.dataset.name);
+    e.dataTransfer.effectAllowed = "move";
+    chip.classList.add("dragging");
+  });
+  poolEl.addEventListener("dragend", e => {
+    const chip = e.target.closest(".chip");
+    if (chip) chip.classList.remove("dragging");
+  });
+  gridEl.addEventListener("dragover", e => {
+    const seat = e.target.closest(".seat");
+    if (!seat) return;
+    e.preventDefault();
+    seat.classList.add("dragover");
+  });
+  gridEl.addEventListener("dragleave", e => {
+    const seat = e.target.closest(".seat");
+    if (seat) seat.classList.remove("dragover");
+  });
+  gridEl.addEventListener("drop", e => {
+    const seat = e.target.closest(".seat");
+    if (!seat) return;
+    e.preventDefault();
+    seat.classList.remove("dragover");
+    const name = e.dataTransfer.getData("text/plain");
+    if (name) placeName(name, seat.dataset.index);
+  });
+
+  // ---- Touch drag (mobile) ----
+  let touchDrag = null;
+  poolEl.addEventListener("touchstart", e => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    const t = e.touches[0];
+    touchDrag = { name: chip.dataset.name, ghost: null, started: false, x: t.clientX, y: t.clientY };
+  }, { passive: true });
+
+  poolEl.addEventListener("touchmove", e => {
+    if (!touchDrag) return;
+    const t = e.touches[0];
+    if (!touchDrag.started) {
+      if (Math.abs(t.clientX - touchDrag.x) + Math.abs(t.clientY - touchDrag.y) < 8) return;
+      touchDrag.started = true;
+      const g = document.createElement("div");
+      g.className = "chip float-chip";
+      g.textContent = touchDrag.name;
+      document.body.appendChild(g);
+      touchDrag.ghost = g;
+    }
+    e.preventDefault();
+    touchDrag.ghost.style.left = t.clientX + "px";
+    touchDrag.ghost.style.top = t.clientY + "px";
+    document.querySelectorAll(".seat.dragover").forEach(s => s.classList.remove("dragover"));
+    const el = document.elementFromPoint(t.clientX, t.clientY);
+    const seat = el && el.closest(".seat");
+    if (seat) seat.classList.add("dragover");
+  }, { passive: false });
+
+  poolEl.addEventListener("touchend", e => {
+    if (!touchDrag) return;
+    if (touchDrag.started) {
+      const t = e.changedTouches[0];
+      if (touchDrag.ghost) touchDrag.ghost.remove();
+      const el = document.elementFromPoint(t.clientX, t.clientY);
+      const seat = el && el.closest(".seat");
+      document.querySelectorAll(".seat.dragover").forEach(s => s.classList.remove("dragover"));
+      if (seat) placeName(touchDrag.name, seat.dataset.index);
+    }
+    touchDrag = null;
+  });
+
+  // ---- Buttons ----
+  $("#applyNames").addEventListener("click", applyNames);
+  namesEl.addEventListener("blur", applyNames);
+
+  $("#shuffleSeats").addEventListener("click", () => {
+    if (!state.names.length) return toast("No students to seat");
+    const total = state.cols * state.rows;
+    const names = state.names.slice();
+    for (let i = names.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [names[i], names[j]] = [names[j], names[i]];
+    }
+    state.seats = {};
+    names.slice(0, total).forEach((n, i) => state.seats[i] = n);
+    save(); renderPool(); renderGrid();
+    if (names.length > total) toast("Seated " + total + ", " + (names.length - total) + " left over");
+  });
+
+  $("#clearSeats").addEventListener("click", () => {
+    state.seats = {};
+    selectedName = null;
+    save(); renderPool(); renderGrid();
+  });
+
+  function clampGrid() {
+    state.cols = Math.min(12, Math.max(1, parseInt($("#cols").value) || 1));
+    state.rows = Math.min(12, Math.max(1, parseInt($("#rows").value) || 1));
+    $("#cols").value = state.cols;
+    $("#rows").value = state.rows;
+    // drop seats outside new bounds
+    const total = state.cols * state.rows;
+    for (const k of Object.keys(state.seats)) {
+      if (+k >= total) delete state.seats[k];
+    }
+    save(); renderGrid(); renderPool();
+  }
+  $("#cols").addEventListener("change", clampGrid);
+  $("#rows").addEventListener("change", clampGrid);
+
+  // ========== WHEEL ==========
+  const canvas = $("#wheel");
+  const ctx = canvas.getContext("2d");
+  let angle = 0;        // current rotation (radians)
+  let spinning = false;
+
+  function wheelNames() {
+    if (!$("#removeAfter").checked) return state.names.slice();
+    const picked = new Set(state.picked);
+    return state.names.filter(n => !picked.has(n));
+  }
+
+  const PALETTE = ["#3b82f6","#8b5cf6","#ec4899","#f59e0b","#22c55e","#06b6d4","#ef4444","#14b8a6","#a855f7","#eab308"];
+
+  function drawWheel() {
+    const names = wheelNames();
+    const size = canvas.width;
+    const cx = size / 2, cy = size / 2, r = size / 2 - 10;
+    ctx.clearRect(0, 0, size, size);
+
+    if (!names.length) {
+      ctx.fillStyle = "#1c2230";
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#8b949e";
+      ctx.font = "bold 34px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("—", cx, cy);
+      return;
+    }
+
+    const seg = (Math.PI * 2) / names.length;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    for (let i = 0; i < names.length; i++) {
+      const start = i * seg;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, start, start + seg);
+      ctx.closePath();
+      ctx.fillStyle = PALETTE[i % PALETTE.length];
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.25)";
+      ctx.lineWidth = 2; ctx.stroke();
+
+      // label
+      ctx.save();
+      ctx.rotate(start + seg / 2);
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fff";
+      const fs = Math.max(14, Math.min(30, 300 / names.length + 10));
+      ctx.font = "bold " + fs + "px sans-serif";
+      let label = names[i];
+      const maxw = r - 24;
+      while (ctx.measureText(label).width > maxw && label.length > 3) {
+        label = label.slice(0, -2) + "…";
+      }
+      ctx.fillText(label, r - 16, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // hub
+    ctx.beginPath();
+    ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+    ctx.fillStyle = "#0d1117";
+    ctx.fill();
+    ctx.strokeStyle = "#2a3140"; ctx.lineWidth = 4; ctx.stroke();
+  }
+
+  function renderWheel() {
+    const has = state.names.length > 0;
+    $("#wheelEmpty").hidden = has;
+    $("#stage").style.display = has ? "" : "none";
+    $("#spin").disabled = !has;
+    // pills
+    const pills = $("#pills");
+    pills.innerHTML = "";
+    const picked = new Set(state.picked);
+    state.names.forEach(n => {
+      const p = document.createElement("span");
+      p.className = "pill" + (picked.has(n) ? " out" : "");
+      p.textContent = n;
+      pills.appendChild(p);
+    });
+  }
+
+  function spin() {
+    if (spinning) return;
+    const names = wheelNames();
+    if (!names.length) {
+      if (state.names.length && $("#removeAfter").checked) {
+        toast("Everyone has been picked — resetting");
+        state.picked = []; save(); renderWheel(); drawWheel();
+      }
+      return;
+    }
+    spinning = true;
+    $("#winner").textContent = "";
+    const seg = (Math.PI * 2) / names.length;
+    let winnerIdx = Math.floor(Math.random() * names.length);
+    // avoid picking the same student twice in a row (when repeats are allowed)
+    if (names.length > 1 && names[winnerIdx] === state.lastWinner) {
+      winnerIdx = (winnerIdx + 1 + Math.floor(Math.random() * (names.length - 1))) % names.length;
+    }
+
+    // We want the winner's segment center under the pointer (top, -PI/2).
+    // Segment center angle (in wheel space) = winnerIdx*seg + seg/2.
+    // After rotation `angle`, that point sits at angle + center. We want it = -PI/2 (mod 2PI).
+    const center = winnerIdx * seg + seg / 2;
+    const target = -Math.PI / 2 - center;
+    const turns = 5 + Math.floor(Math.random() * 3);
+    const base = angle % (Math.PI * 2);
+    let finalAngle = target - base;
+    // normalize to always spin forward by adding full turns
+    finalAngle = ((finalAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const totalRot = turns * Math.PI * 2 + finalAngle;
+    const startAngle = angle;
+    const dur = 4200 + Math.random() * 800;
+    const t0 = performance.now();
+
+    function frame(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 3.4); // easeOutCubic-ish
+      angle = startAngle + totalRot * ease;
+      drawWheel();
+      if (p < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        spinning = false;
+        angle = (startAngle + totalRot) % (Math.PI * 2);
+        drawWheel();
+        announce(names[winnerIdx]);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function announce(name) {
+    const w = $("#winner");
+    w.textContent = "🎉 " + name;
+    w.animate(
+      [{ transform: "scale(.7)", opacity: 0 }, { transform: "scale(1.08)", opacity: 1 }, { transform: "scale(1)" }],
+      { duration: 500, easing: "ease-out" }
+    );
+    state.lastWinner = name;
+    if ($("#removeAfter").checked && !state.picked.includes(name)) {
+      state.picked.push(name);
+    }
+    save();
+    renderWheel();
+  }
+
+  $("#spin").addEventListener("click", spin);
+  canvas.addEventListener("click", spin);
+  $("#resetPicked").addEventListener("click", () => {
+    state.picked = [];
+    save(); renderWheel(); drawWheel();
+    toast("Pool reset");
+  });
+  $("#removeAfter").addEventListener("change", () => {
+    state.removeAfter = $("#removeAfter").checked;
+    save(); drawWheel(); renderWheel();
+  });
+
+  // ========== GROUPS ==========
+  const TEAM_COLORS = [
+    "#3b82f6","#8b5cf6","#ec4899","#f59e0b","#22c55e",
+    "#06b6d4","#ef4444","#14b8a6","#a855f7","#eab308","#f97316","#0ea5e9"
+  ];
+
+  function shuffled(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // Split names into balanced teams of (about) the chosen size.
+  function buildGroups(names, size) {
+    const n = names.length;
+    const numTeams = Math.max(1, Math.ceil(n / size));
+    const order = shuffled(names);
+    const teams = Array.from({ length: numTeams }, () => []);
+    // deal round-robin so team sizes differ by at most 1
+    order.forEach((name, i) => teams[i % numTeams].push(name));
+    return teams;
+  }
+
+  function groupsSignature(teams) {
+    // order-independent signature so "same grouping" is detected regardless of shuffle
+    return teams.map(t => t.slice().sort().join(",")).sort().join("|");
+  }
+
+  function makeGroups() {
+    if (!state.names.length) { toast("No students yet"); return; }
+    const size = Math.min(12, Math.max(2, parseInt($("#groupSize").value) || 2));
+    $("#groupSize").value = size;
+    state.groupSize = size;
+
+    // avoid producing the exact same grouping twice in a row
+    const prevSig = groupsSignature(state.groups || []);
+    let teams = buildGroups(state.names, size);
+    if (state.names.length > size) {
+      for (let tries = 0; tries < 12 && groupsSignature(teams) === prevSig; tries++) {
+        teams = buildGroups(state.names, size);
+      }
+    }
+    state.groups = teams;
+    save();
+    renderGroups();
+  }
+
+  function renderGroups() {
+    const teamsEl = $("#teams");
+    const has = state.names.length > 0;
+    $("#groupsEmpty").hidden = has;
+    $("#makeGroups").disabled = !has;
+
+    const teams = state.groups || [];
+    teamsEl.innerHTML = "";
+    if (!teams.length) {
+      $("#groupsStat").textContent = has ? state.names.length + " students" : "";
+      return;
+    }
+    teams.forEach((team, i) => {
+      const color = TEAM_COLORS[i % TEAM_COLORS.length];
+      const card = document.createElement("div");
+      card.className = "team";
+      card.style.borderColor = color;
+
+      const head = document.createElement("div");
+      head.className = "team-head";
+      head.style.background = color;
+      head.innerHTML = "<span>Team " + (i + 1) + "</span>" +
+        '<span class="count">' + team.length + "</span>";
+      card.appendChild(head);
+
+      const body = document.createElement("div");
+      body.className = "team-body";
+      team.forEach(name => {
+        const m = document.createElement("div");
+        m.className = "team-member";
+        m.textContent = name;
+        body.appendChild(m);
+      });
+      card.appendChild(body);
+      teamsEl.appendChild(card);
+    });
+    $("#groupsStat").textContent = teams.length + " teams · " + state.names.length + " students";
+  }
+
+  $("#makeGroups").addEventListener("click", makeGroups);
+  $("#clearGroups").addEventListener("click", () => {
+    state.groups = [];
+    save(); renderGroups();
+  });
+  $("#groupSize").addEventListener("change", () => {
+    state.groupSize = Math.min(12, Math.max(2, parseInt($("#groupSize").value) || 2));
+    $("#groupSize").value = state.groupSize;
+    save();
+  });
+
+  // ---- Init ----
+  function init() {
+    namesEl.value = state.names.join("\n");
+    $("#cols").value = state.cols;
+    $("#rows").value = state.rows;
+    $("#removeAfter").checked = state.removeAfter;
+    $("#groupSize").value = state.groupSize;
+    reconcile();
+    renderPool(); renderGrid(); renderWheel(); drawWheel(); renderGroups();
+  }
+  init();
+})();
+</script>
+</body>
+</html>
